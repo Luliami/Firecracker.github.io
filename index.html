@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>烟花</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            overflow: hidden;
+            background: #000;
+            cursor: crosshair;
+        }
+        canvas {
+            display: block;
+        }
+        .hint {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 16px;
+            font-family: sans-serif;
+            pointer-events: none;
+            transition: opacity 2s;
+        }
+    </style>
+</head>
+<body>
+    <div class="hint"> </div>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        setTimeout(() => {
+            document.querySelector('.hint').style.opacity = '0';
+        }, 3000);
+
+        // HSL转RGBA
+        function hslToRgba(h, s, l) {
+            s /= 100;
+            l /= 100;
+            const k = n => (n + h / 30) % 12;
+            const a = s * Math.min(l, 1 - l);
+            const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+            return `rgba(${Math.round(f(0) * 255)}, ${Math.round(f(8) * 255)}, ${Math.round(f(4) * 255)}, 1)`;
+        }
+
+        // 随机鲜艳颜色
+        function randomVividColor() {
+            const h = Math.random() * 360;
+            const s = 80 + Math.random() * 20;
+            const l = 50 + Math.random() * 20;
+            return hslToRgba(h, s, l);
+        }
+
+        // 粒子类
+        class Particle {
+            constructor(x, y, color, velocity, size, gravity, friction, fade) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.velocity = velocity;
+                this.size = size || 2;
+                this.gravity = gravity || 0.05;
+                this.friction = friction || 0.98;
+                this.fade = fade || 0.015;
+                this.alpha = 1;
+                this.trail = [];
+                this.maxTrail = 6;
+                this.twinkle = Math.random() > 0.7;
+            }
+
+            update() {
+                this.trail.push({ x: this.x, y: this.y, alpha: this.alpha });
+                if (this.trail.length > this.maxTrail) {
+                    this.trail.shift();
+                }
+
+                this.velocity.x *= this.friction;
+                this.velocity.y *= this.friction;
+                this.velocity.y += this.gravity;
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+                this.alpha -= this.fade;
+            }
+
+            draw() {
+                // 拖尾
+                for (let i = 0; i < this.trail.length; i++) {
+                    const t = this.trail[i];
+                    const trailAlpha = (i / this.trail.length) * this.alpha * 0.5;
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, this.size * 0.5, 0, Math.PI * 2);
+                    ctx.fillStyle = this.color.replace('1)', `${trailAlpha})`);
+                    ctx.fill();
+                }
+
+                // 闪烁效果
+                let currentAlpha = this.alpha;
+                if (this.twinkle) {
+                    currentAlpha *= 0.5 + Math.random() * 0.5;
+                }
+
+                // 粒子
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = this.color.replace('1)', `${currentAlpha})`);
+                ctx.fill();
+
+                // 发光
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size * 3, 0, Math.PI * 2);
+                ctx.fillStyle = this.color.replace('1)', `${currentAlpha * 0.2})`);
+                ctx.fill();
+            }
+
+            isAlive() {
+                return this.alpha > 0.01;
+            }
+        }
+
+        // 烟花类
+        class Firework {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.particles = [];
+                this.sparks = [];
+                this.type = Math.floor(Math.random() * 7);
+                this.createExplosion();
+            }
+
+            createExplosion() {
+                switch (this.type) {
+                    case 0: this.createClassic(); break;
+                    case 1: this.createRainbow(); break;
+                    case 2: this.createDoubleRing(); break;
+                    case 3: this.createWillow(); break;
+                    case 4: this.createChrysanthemum(); break;
+                    case 5: this.createNeon(); break;
+                    case 6: this.createGalaxy(); break;
+                }
+
+                // 中心白色火花
+                for (let i = 0; i < 25; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 0.5 + Math.random() * 2;
+                    this.sparks.push(new Particle(
+                        this.x, this.y,
+                        'rgba(255, 255, 255, 1)',
+                        { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+                        1, 0.03, 0.95, 0.04
+                    ));
+                }
+            }
+
+            // 经典多色
+            createClassic() {
+                const numParticles = 100 + Math.random() * 60;
+                const colors = this.getRandomPalette();
+                for (let i = 0; i < numParticles; i++) {
+                    const angle = (Math.PI * 2 / numParticles) * i + Math.random() * 0.3;
+                    const speed = 2 + Math.random() * 5;
+                    const color = colors[Math.floor(Math.random() * colors.length)];
+                    this.particles.push(new Particle(
+                        this.x, this.y, color,
+                        { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+                        1.5 + Math.random() * 1.5, 0.04, 0.97, 0.008 + Math.random() * 0.008
+                    ));
+                }
+            }
+
+            // 彩虹渐变
+            createRainbow() {
+                const numParticles = 150;
+                for (let i = 0; i < numParticles; i++) {
+                    const angle = (Math.PI * 2 / numParticles) * i;
+                    const speed = 3 + Math.random() * 4;
+                    const hue = (i / numParticles) * 360;
+                    const color = hslToRgba(hue, 100, 60);
+                    this.particles.push(new Particle(
+                        this.x, this.y, color,
+                        { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+                        2, 0.03, 0.97, 0.006 + Math.random() * 0.006
+                    ));
+                }
+            }
+
+            // 双环
+            createDoubleRing() {
+                const colors1 = [hslToRgba(Math.random() * 360, 100, 60)];
+                const colors2 = [hslToRgba((colors1[0] + 180) % 360, 100, 60)];
+                const hue1 = Math.random() * 360;
+                const hue2 = (hue1 + 120 + Math.random() * 120) % 360;
+
+                // 外环
+                for (let i = 0; i < 80; i++) {
+                    const angle = (Math.PI * 2 / 80) * i + Math.random() * 0.1;
+                    const speed = 5 + Math.random() * 2;
+                    const color = hslToRgba(hue1 + Math.random() * 30, 100, 55 + Math.random() * 15);
+                    this.particles.push(new Particle(
+                        this.x, this.y, color,
+                        { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+                        2, 0.04, 0.97, 0.007
+                    ));
+                }
+                // 内环
+                for (let i = 0; i < 50; i++) {
+                    const angle = (Math.PI * 2 / 50) * i + Math.random() * 0.1;
+                    const speed = 2 + Math.random() * 1.5;
+                    const color = hslToRgba(hue2 + Math.random() * 30, 100, 55 + Math.random() * 15);
+                    this.particles.push(new Particle(
+                        this.x, this.y, color,
+                        { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+                        1.8, 0.04, 0.97, 0.009
+                    ));
+                }
+            }
+
+            // 柳树（下垂效果）
+            createWillow() {
+                const numParticles = 120;
+                const hue = Math.random() * 360;
+                for (let i = 0; i < numParticles; i++) {
+                    const angle = (Math.PI * 2 / numParticles) * i + Math.random() * 0.2;
+                    const speed = 2 + Math.random() * 4;
+                    const color = hslToRgba(hue + Math.random() * 60 - 30, 90, 50 + Math.random() * 30);
+                    this.particles.push(new Particle(
+                        this.x, this.y, color,
+                        { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+                        1.5 + Math.random(), 0.08, 0.96, 0.004 + Math.random() * 0.004
+                    ));
+                }
+            }
+
+            // 菊花（密集放射）
+            createChrysanthemum() {
+                const numRays = 24;
+                const hue = Math.random() * 360;
+                for (let r = 0; r < numRays; r++) {
+                    const baseAngle = (Math.PI * 2 / numRays) * r;
+                    for (let i = 0; i < 8; i++) {
+                        const angle = baseAngle + (Math.random() - 0.5) * 0.15;
+                        const speed = 2 + i * 0.6 + Math.random() * 0.5;
+                        const h = (hue + i * 8 + Math.random() * 20) % 360;
+                        const color = hslToRgba(h, 100, 50 + i * 5);
+                        this.particles.push(new Particle(
+                            this.x, this.y, color,
+                            { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+                            1.2 + Math.random(), 0.035, 0.975, 0.005 + Math.random() * 0.005
+                        ));
+                    }
+                }
+            }
+
+            // 霓虹（超鲜艳多色）
+            createNeon() {
+                const numParticles = 130;
+                for (let i = 0; i < numParticles; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 1.5 + Math.random() * 5;
+                    const color = randomVividColor();
+                    this.particles.push(new Particle(
+                        this.x, this.y, color,
+                        { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+                        1.5 + Math.random() * 2, 0.04, 0.97, 0.006 + Math.random() * 0.008
+                    ));
+                }
+            }
+
+            // 银河螺旋
+            createGalaxy() {
+                const numArms = 3 + Math.floor(Math.random() * 3);
+                const hue = Math.random() * 360;
+                for (let arm = 0; arm < numArms; arm++) {
+                    const armAngle = (Math.PI * 2 / numArms) * arm;
+                    for (let i = 0; i < 40; i++) {
+                        const angle = armAngle + i * 0.15 + Math.random() * 0.3;
+                        const speed = 1.5 + i * 0.1 + Math.random() * 2;
+                        const h = (hue + arm * (360 / numArms) + i * 3) % 360;
+                        const color = hslToRgba(h, 90 + Math.random() * 10, 50 + Math.random() * 25);
+                        this.particles.push(new Particle(
+                            this.x, this.y, color,
+                            { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+                            1.3 + Math.random(), 0.03, 0.975, 0.005 + Math.random() * 0.006
+                        ));
+                    }
+                }
+            }
+
+            getRandomPalette() {
+                const palettes = [
+                    // 火焰红橙
+                    [hslToRgba(0, 100, 50), hslToRgba(15, 100, 55), hslToRgba(30, 100, 60), hslToRgba(45, 100, 65)],
+                    // 海洋蓝绿
+                    [hslToRgba(180, 100, 50), hslToRgba(200, 100, 55), hslToRgba(220, 90, 60), hslToRgba(160, 100, 50)],
+                    // 紫罗兰
+                    [hslToRgba(270, 100, 55), hslToRgba(290, 100, 60), hslToRgba(310, 90, 55), hslToRgba(250, 100, 60)],
+                    // 翠绿
+                    [hslToRgba(100, 100, 45), hslToRgba(120, 100, 50), hslToRgba(140, 100, 55), hslToRgba(80, 100, 50)],
+                    // 粉紫
+                    [hslToRgba(320, 100, 60), hslToRgba(340, 100, 65), hslToRgba(300, 90, 60), hslToRgba(350, 100, 70)],
+                    // 金色
+                    [hslToRgba(40, 100, 50), hslToRgba(45, 100, 55), hslToRgba(50, 100, 60), hslToRgba(35, 100, 50)],
+                    // 冰蓝
+                    [hslToRgba(190, 100, 60), hslToRgba(200, 100, 70), hslToRgba(210, 90, 75), hslToRgba(185, 100, 55)],
+                    // 珊瑚橙粉
+                    [hslToRgba(10, 100, 60), hslToRgba(350, 100, 65), hslToRgba(20, 100, 55), hslToRgba(5, 90, 60)],
+                    // 薄荷绿
+                    [hslToRgba(150, 100, 55), hslToRgba(160, 100, 60), hslToRgba(170, 90, 65), hslToRgba(140, 100, 50)],
+                    // 日落
+                    [hslToRgba(0, 100, 50), hslToRgba(20, 100, 55), hslToRgba(40, 100, 60), hslToRgba(60, 100, 55), hslToRgba(330, 100, 50)],
+                    // 极光
+                    [hslToRgba(120, 100, 50), hslToRgba(160, 100, 55), hslToRgba(200, 100, 55), hslToRgba(80, 100, 50), hslToRgba(280, 80, 60)],
+                    // 糖果色
+                    [hslToRgba(0, 80, 65), hslToRgba(60, 90, 60), hslToRgba(120, 80, 55), hslToRgba(180, 80, 55), hslToRgba(240, 80, 65), hslToRgba(300, 80, 60)],
+                ];
+                return palettes[Math.floor(Math.random() * palettes.length)];
+            }
+
+            update() {
+                this.particles.forEach(p => p.update());
+                this.sparks.forEach(p => p.update());
+                this.particles = this.particles.filter(p => p.isAlive());
+                this.sparks = this.sparks.filter(p => p.isAlive());
+            }
+
+            draw() {
+                this.particles.forEach(p => p.draw());
+                this.sparks.forEach(p => p.draw());
+            }
+
+            isAlive() {
+                return this.particles.length > 0 || this.sparks.length > 0;
+            }
+        }
+
+        // 上升烟花
+        class RisingFirework {
+            constructor(startX, targetX, targetY) {
+                this.x = startX;
+                this.y = canvas.height;
+                this.targetX = targetX;
+                this.targetY = targetY;
+                this.speed = 10 + Math.random() * 4;
+                this.angle = Math.atan2(targetY - canvas.height, targetX - startX);
+                this.velocity = {
+                    x: Math.cos(this.angle) * this.speed,
+                    y: Math.sin(this.angle) * this.speed
+                };
+                this.trail = [];
+                this.maxTrail = 20;
+                this.alive = true;
+                this.hue = Math.random() * 360;
+                this.sparkTimer = 0;
+                this.sparks = [];
+            }
+
+            update() {
+                this.trail.push({ x: this.x, y: this.y });
+                if (this.trail.length > this.maxTrail) {
+                    this.trail.shift();
+                }
+
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+
+                // 发射火花
+                this.sparkTimer++;
+                if (this.sparkTimer % 2 === 0) {
+                    this.sparks.push({
+                        x: this.x + (Math.random() - 0.5) * 4,
+                        y: this.y,
+                        vx: (Math.random() - 0.5) * 1.5,
+                        vy: Math.random() * 2,
+                        alpha: 1,
+                        size: Math.random() * 2
+                    });
+                }
+
+                // 更新火花
+                for (let i = this.sparks.length - 1; i >= 0; i--) {
+                    const s = this.sparks[i];
+                    s.x += s.vx;
+                    s.y += s.vy;
+                    s.alpha -= 0.05;
+                    if (s.alpha <= 0) this.sparks.splice(i, 1);
+                }
+
+                const dist = Math.hypot(this.x - this.targetX, this.y - this.targetY);
+                if (dist < 15) {
+                    this.alive = false;
+                }
+            }
+
+            draw() {
+                // 轨迹
+                for (let i = 0; i < this.trail.length; i++) {
+                    const alpha = i / this.trail.length;
+                    const color = hslToRgba(this.hue, 100, 60 + alpha * 20);
+                    ctx.beginPath();
+                    ctx.arc(this.trail[i].x, this.trail[i].y, 2.5 * alpha, 0, Math.PI * 2);
+                    ctx.fillStyle = color.replace('1)', `${alpha * 0.8})`);
+                    ctx.fill();
+                }
+
+                // 火花
+                this.sparks.forEach(s => {
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, ${180 + Math.random() * 75}, ${50 + Math.random() * 100}, ${s.alpha})`;
+                    ctx.fill();
+                });
+
+                // 头部
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 3.5, 0, Math.PI * 2);
+                const headColor = hslToRgba(this.hue, 100, 70);
+                ctx.fillStyle = headColor;
+                ctx.fill();
+
+                // 发光
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 8, 0, Math.PI * 2);
+                ctx.fillStyle = headColor.replace('1)', '0.3)');
+                ctx.fill();
+            }
+        }
+
+        let fireworks = [];
+        let risingFireworks = [];
+
+        // 点击事件
+        canvas.addEventListener('click', (e) => {
+            const x = e.clientX;
+            const y = e.clientY;
+            const startX = x + (Math.random() - 0.5) * 60;
+            risingFireworks.push(new RisingFirework(startX, x, y));
+
+            // 随机多发
+            if (Math.random() > 0.5) {
+                setTimeout(() => {
+                    const offsetX = x + (Math.random() - 0.5) * 120;
+                    const offsetY = y + (Math.random() - 0.5) * 80;
+                    risingFireworks.push(new RisingFirework(offsetX + (Math.random() - 0.5) * 60, offsetX, offsetY));
+                }, 100 + Math.random() * 200);
+            }
+        });
+
+        // 动画循环
+        function animate() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 上升烟花
+            for (let i = risingFireworks.length - 1; i >= 0; i--) {
+                risingFireworks[i].update();
+                risingFireworks[i].draw();
+
+                if (!risingFireworks[i].alive) {
+                    fireworks.push(new Firework(risingFireworks[i].targetX, risingFireworks[i].targetY));
+                    risingFireworks.splice(i, 1);
+                }
+            }
+
+            // 爆炸烟花
+            for (let i = fireworks.length - 1; i >= 0; i--) {
+                fireworks[i].update();
+                fireworks[i].draw();
+
+                if (!fireworks[i].isAlive()) {
+                    fireworks.splice(i, 1);
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
+
